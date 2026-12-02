@@ -81,6 +81,27 @@ def summarize_xhs(text, max_chars=2500):
         return None
 
 
+def summarize_reddit(text, max_chars=2500):
+    """Reddit 帖子摘要（英文原文 → 中文摘要）。"""
+    if not API_KEY:
+        return None
+    text = (text or "").strip()
+    if not text:
+        return None
+    text = text[:max_chars]
+    prompt = (
+        "你是 F1 赛车内容编辑。下面是 Reddit r/formula1 的一则英文帖子（标题+正文）。"
+        "先理解原文，再用中文写 3~5 句话摘要：概括帖子核心内容与主要观点；"
+        "若涉及比赛策略、赛前预判或赛后讨论则突出这些要点。"
+        "不要编造原文没有的内容，直接输出中文摘要正文。\n\n"
+        "帖子内容：\n%s" % text
+    )
+    try:
+        return _call_deepseek(prompt)
+    except Exception:
+        return None
+
+
 def summarize_up(text, kind, max_chars=6000):
     """UP 主视频/专栏的通用内容摘要。kind 为「视频」或「专栏」。"""
     if not API_KEY:

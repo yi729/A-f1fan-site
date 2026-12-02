@@ -80,6 +80,47 @@ _ALT = "|".join(k for k, _ in sorted(_KEYWORD_MAP, key=lambda x: -len(x[0])))
 _KW_RE = re.compile(rf"({_ALT})(?:大奖赛|站|\s*正赛)")
 _MAP = dict(_KEYWORD_MAP)
 
+# 英文关键词 → 规范站名（Reddit 等英文源用）
+_EN_MAP = {
+    "Abu Dhabi": "阿布扎比站", "Yas Marina": "阿布扎比站",
+    "Australian": "澳大利亚站", "Australia": "澳大利亚站", "Melbourne": "澳大利亚站",
+    "Sakhir": "巴林站", "Bahrain": "巴林站", "Sepang": "巴林站",
+    "Japanese": "日本站", "Japan": "日本站", "Suzuka": "日本站",
+    "Chinese": "中国站", "China": "中国站", "Shanghai": "中国站",
+    "Miami": "迈阿密站",
+    "Emilia": "伊莫拉站", "Imola": "伊莫拉站",
+    "Monaco": "摩纳哥站",
+    "Canadian": "加拿大站", "Canada": "加拿大站", "Montreal": "加拿大站",
+    "Barcelona": "巴塞罗那站", "Catalunya": "巴塞罗那站", "Catalonia": "巴塞罗那站",
+    "Spanish": "西班牙站", "Spain": "西班牙站", "Madrid": "西班牙站",
+    "Austrian": "奥地利站", "Austria": "奥地利站", "Spielberg": "奥地利站",
+    "British": "英国站", "Britain": "英国站", "Silverstone": "英国站",
+    "Belgian": "比利时站", "Belgium": "比利时站", "Spa": "比利时站",
+    "Hungarian": "匈牙利站", "Hungary": "匈牙利站", "Hungaroring": "匈牙利站", "Budapest": "匈牙利站",
+    "Dutch": "荷兰站", "Netherlands": "荷兰站", "Zandvoort": "荷兰站",
+    "Italian": "意大利站", "Italy": "意大利站", "Monza": "意大利站",
+    "Azerbaijan": "阿塞拜疆站", "Baku": "阿塞拜疆站",
+    "Singapore": "新加坡站",
+    "United States": "美国站", "American": "美国站", "Austin": "美国站", "COTA": "美国站",
+    "Mexican": "墨西哥站", "Mexico": "墨西哥站",
+    "Sao Paulo": "圣保罗站", "Interlagos": "圣保罗站", "Brazilian": "圣保罗站", "Brazil": "圣保罗站",
+    "Las Vegas": "拉斯维加斯站", "Vegas": "拉斯维加斯站",
+    "Qatar": "卡塔尔站", "Lusail": "卡塔尔站",
+    "Saudi Arabian": "沙特阿拉伯站", "Jeddah": "沙特阿拉伯站", "Saudi": "沙特阿拉伯站",
+    "United States": "美国站", "US": "美国站", "American": "美国站", "Austin": "美国站", "COTA": "美国站",
+}
+_EN_ALT = "|".join(sorted(_EN_MAP, key=lambda x: -len(x)))
+# 「XX GP / XX Grand Prix」形式
+_EN_GP_RE = re.compile(rf"({_EN_ALT})\s*(?:GP|Grand\s*Prix)\b", re.IGNORECASE)
+# 赛道专名单独出现（Suzuka、Monza 等），用词边界避免误判
+_EN_VENUE_ALT = "|".join(sorted((
+    "Suzuka", "Monza", "Monaco", "Imola", "Spa", "Baku", "Silverstone", "Interlagos",
+    "Hungaroring", "Zandvoort", "Lusail", "Jeddah", "Sepang", "Melbourne", "Barcelona",
+    "Madrid", "Austin", "COTA", "Vegas", "Sakhir", "Spielberg", "Montreal", "Shanghai",
+    "Miami", "Yas Marina", "Abu Dhabi", "Las Vegas", "Sao Paulo",
+), key=lambda x: -len(x)))
+_EN_VENUE_RE = re.compile(rf"\b({_EN_VENUE_ALT})\b", re.IGNORECASE)
+
 # 当前赛季（2026）各分站的规范站名，按赛历顺序；抓取流水线逐站搜索用
 SEASON_RACES = [
     "澳大利亚站", "中国站", "日本站", "迈阿密站", "加拿大站", "摩纳哥站",
@@ -97,6 +138,12 @@ def detect_race(*texts):
     m = _KW_RE.search(text)
     if m:
         return _MAP[m.group(1)]
+    m = _EN_GP_RE.search(text)
+    if m:
+        return _EN_MAP[m.group(1)]
+    m = _EN_VENUE_RE.search(text)
+    if m:
+        return _EN_MAP[m.group(1)]
     return SEASON_WIDE
 
 

@@ -13,7 +13,9 @@ function escapeHtml(s) {
 }
 
 function platformLabel(p) {
-  return (p.platform === "xiaohongshu") ? "小红书" : "B站";
+  if (p.platform === "xiaohongshu") return "小红书";
+  if (p.platform === "reddit") return "Reddit";
+  return "B站";
 }
 
 /* ---------------- 头像 / 队徽渲染 ----------------
@@ -572,6 +574,11 @@ document.getElementById("btn-scrape-xhs").addEventListener("click", () => {
     "小红书抓取已启动（约需 1~2 分钟），完成后列表会自动更新", loadPosts);
 });
 
+document.getElementById("btn-scrape-reddit").addEventListener("click", () => {
+  submitScrape("/api/scrape/reddit", document.getElementById("scrape-status"),
+    "Reddit 抓取已启动（约需 1~2 分钟），完成后列表会自动更新", loadPosts);
+});
+
 function showSchedulerStatus() {
   api("/api/scheduler/status").then((s) => {
     const el = document.getElementById("scheduler-status");
@@ -597,7 +604,7 @@ function showSchedulerStatus() {
     if (healthEl) {
       const h = s.health || {};
       const bad = [];
-      for (const k of ["bilibili", "xiaohongshu", "upcheck"]) {
+      for (const k of ["bilibili", "xiaohongshu", "reddit", "upcheck"]) {
         const it = h[k];
         if (it && it.fails >= 2) {
           bad.push({ label: it.label, fails: it.fails, detail: it.detail, lastFail: it.lastFail });
@@ -616,7 +623,14 @@ function showSchedulerStatus() {
       el.textContent = "定时抓取未启用";
       return;
     }
-    el.textContent = "帖子抓取：每 " + s.intervalHours + " 小时（下次 " + (s.nextRun || "—") + "）· 小红书每 " + (s.xhsIntervalHours || "—") + " 小时（下次 " + (s.xhsNextRun || "—") + "）";
+    let schedText = "帖子抓取：每 " + s.intervalHours + " 小时（下次 " + (s.nextRun || "—") + "）";
+    if (s.xhsIntervalHours > 0) {
+      schedText += "· 小红书每 " + s.xhsIntervalHours + " 小时（下次 " + (s.xhsNextRun || "—") + "）";
+    }
+    if (s.redditIntervalHours > 0) {
+      schedText += "· Reddit 每 " + s.redditIntervalHours + " 小时（下次 " + (s.redditNextRun || "—") + "）";
+    }
+    el.textContent = schedText;
     const upsEl = document.getElementById("ups-scheduler-status");
     if (upsEl) {
       upsEl.textContent = "UP 订阅检查：每 " + s.upIntervalHours + " 小时（下次 " + (s.upNextRun || "—") + "）";

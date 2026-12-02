@@ -46,6 +46,10 @@ def xhs_interval_hours():
     return float(os.environ.get("XHS_INTERVAL_HOURS", "3"))
 
 
+def reddit_interval_hours():
+    return float(os.environ.get("REDDIT_INTERVAL_HOURS", "3"))
+
+
 @asynccontextmanager
 async def lifespan(_app):
     global _scheduler
@@ -89,15 +93,29 @@ async def lifespan(_app):
         next_run_time=datetime.now() + timedelta(minutes=15),
     )
     # 小红书抓取：启动 5 分钟后先跑一轮，之后每 3 小时
-    _scheduler.add_job(
-        pipeline.run_xhs,
-        "interval",
-        hours=xhs_interval_hours(),
-        id="auto-xhs",
-        max_instances=1,
-        coalesce=True,
-        next_run_time=datetime.now() + timedelta(minutes=5),
-    )
+    # XHS_INTERVAL_HOURS=0 时完全停用（账号被风控时用）
+    if xhs_interval_hours() > 0:
+        _scheduler.add_job(
+            pipeline.run_xhs,
+            "interval",
+            hours=xhs_interval_hours(),
+            id="auto-xhs",
+            max_instances=1,
+            coalesce=True,
+            next_run_time=datetime.now() + timedelta(minutes=5),
+        )
+    # Reddit 抓取：启动 20 分钟后先跑一轮，之后每 3 小时
+    # REDDIT_INTERVAL_HOURS=0 时停用；依赖 frp 隧道与用户本机代理在线
+    if reddit_interval_hours() > 0:
+        _scheduler.add_job(
+            pipeline.run_reddit,
+            "interval",
+            hours=reddit_interval_hours(),
+            id="auto-reddit",
+            max_instances=1,
+            coalesce=True,
+            next_run_time=datetime.now() + timedelta(minutes=20),
+        )
     _scheduler.start()
 
     def _probe_xhs_cookie():
@@ -223,6 +241,19 @@ def api_scrape_xhs(
     if pipeline.is_running():
         return {"started": False, "busy": True}
     background_tasks.add_task(pipeline.run_xhs)
+    return {"started": True}
+
+
+@app.post("/api/scrape/reddit")
+def api_scrape_reddit(
+    background_tasks: BackgroundTasks,
+    token: str | None = None,
+    x_scrape_token: str | None = Header(default=None),
+):
+    _require_token(token, x_scrape_token)
+    if pipeline.is_running():
+        return {"started": False, "busy": True}
+    background_tasks.add_task(pipeline.run_reddit)
     return {"started": True}
 
 
@@ -575,6 +606,7 @@ def api_scheduler_status():
     job = _scheduler.get_job("auto-scrape") if _scheduler is not None else None
     up_job = _scheduler.get_job("auto-upcheck") if _scheduler is not None else None
     xhs_job = _scheduler.get_job("auto-xhs") if _scheduler is not None else None
+    reddit_job = _scheduler.get_job("auto-reddit") if _scheduler is not None else None
     return {
         "running": bool(_scheduler is not None and _scheduler.running),
         "intervalHours": scrape_interval_hours(),
@@ -583,6 +615,8 @@ def api_scheduler_status():
         "upNextRun": str(up_job.next_run_time) if up_job is not None and up_job.next_run_time else None,
         "xhsIntervalHours": xhs_interval_hours(),
         "xhsNextRun": str(xhs_job.next_run_time) if xhs_job is not None and xhs_job.next_run_time else None,
+        "redditIntervalHours": reddit_interval_hours(),
+        "redditNextRun": str(reddit_job.next_run_time) if reddit_job is not None and reddit_job.next_run_time else None,
         "xhsCookie": xhs.get_cookie_state(),
         "health": health.get(),
     }

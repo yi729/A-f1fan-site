@@ -52,6 +52,12 @@ XHS_PER_KW = 6
 # 只收最近 N 天发布的笔记
 XHS_MAX_AGE_DAYS = 30
 
+# ---------------- Reddit ----------------
+# 每轮最多入库的新帖数（控制 AI 摘要配额消耗）
+REDDIT_LIMIT = 10
+# 只收最近 N 天发布的帖子
+REDDIT_MAX_AGE_DAYS = 30
+
 
 def is_running():
     return _run_lock.locked()
@@ -267,6 +273,56 @@ def _run_xhs(budget, per_kw):
                     time.sleep(1.2)
                 time.sleep(4)
             db.log_run(total, added, error)
+    except Exception as e:
+        error = str(e)
+        db.log_run(total, added, error)
+    return {"total": total, "added": added, "error": error, "busy": False}
+
+
+def run_reddit(limit=REDDIT_LIMIT):
+    """Reddit 抓取：r/formula1 新帖 → AI 摘要（英文转中文）→ 入库。
+
+    依赖 frp 隧道与用户本机代理在线（ECS 无法直连 Reddit），
+    隧道断开时整轮报错并由 health 计数器标记。与 B站抓取共用全局锁。
+    """
+    if not _run_lock.acquire(blocking=False):
+        return {"total": 0, "added": 0, "error": None, "busy": True}
+    try:
+        result = _run_reddit(limit)
+        health.report("reddit", not result.get("error"), result.get("error") or "")
+        return result
+    finally:
+        _run_lock.release()
+
+
+def _run_reddit(limit):
+    import reddit
+
+    summarize.load_config()
+    total = 0
+    added = 0
+    error = None
+    try:
+        posts = reddit.fetch_posts()
+        now = time.time()
+        for p in posts:
+            if total >= limit:
+                break
+            if not p["source_id"] or db.post_exists("reddit", p["source_id"]):
+                continue
+            if p["ts"] and now - p["ts"] > REDDIT_MAX_AGE_DAYS * 86400:
+                continue
+            total += 1
+            raw = (p["title"] + "\n" + p["selftext"]).strip()
+            summary = summarize.summarize_reddit(raw)
+            race_name = race.detect_race(p["title"], p["selftext"])
+            if db.add_post(
+                "reddit", p["source_id"], p["title"], p["author"],
+                p["url"], p["published_at"], "赛事资讯", raw, summary, race_name,
+            ):
+                added += 1
+            time.sleep(0.5)
+        db.log_run(total, added, error)
     except Exception as e:
         error = str(e)
         db.log_run(total, added, error)
