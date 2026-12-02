@@ -25,6 +25,8 @@ FILES = [
     ("backend/xhs.py", "/opt/f1-site/backend/xhs.py"),
     ("backend/health.py", "/opt/f1-site/backend/health.py"),
     ("backend/reddit.py", "/opt/f1-site/backend/reddit.py"),
+    ("backend/hupu.py", "/opt/f1-site/backend/hupu.py"),
+    ("backend/youtube.py", "/opt/f1-site/backend/youtube.py"),
     ("backend/race.py", "/opt/f1-site/backend/race.py"),
     ("deploy/refill_ai_subs.py", "/opt/f1-site/deploy/refill_ai_subs.py"),
     ("frontend/index.html", "/opt/f1-site/frontend/index.html"),

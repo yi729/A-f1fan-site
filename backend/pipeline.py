@@ -58,6 +58,20 @@ REDDIT_LIMIT = 10
 # 只收最近 N 天发布的帖子
 REDDIT_MAX_AGE_DAYS = 30
 
+# ---------------- 虎扑 ----------------
+# 每轮最多入库的新帖数（控制 AI 摘要配额消耗）
+HUPU_LIMIT = 10
+# 只收最近 N 天发布的帖子
+HUPU_MAX_AGE_DAYS = 30
+# 列表页抓取页数（每页 50 条）
+HUPU_PAGES = 1
+
+# ---------------- YouTube ----------------
+# 每轮最多入库的新视频数（控制 AI 摘要配额消耗）
+YOUTUBE_LIMIT = 10
+# 只收最近 N 天发布的视频
+YOUTUBE_MAX_AGE_DAYS = 30
+
 
 def is_running():
     return _run_lock.locked()
@@ -319,6 +333,107 @@ def _run_reddit(limit):
             if db.add_post(
                 "reddit", p["source_id"], p["title"], p["author"],
                 p["url"], p["published_at"], "赛事资讯", raw, summary, race_name,
+            ):
+                added += 1
+            time.sleep(0.5)
+        db.log_run(total, added, error)
+    except Exception as e:
+        error = str(e)
+        db.log_run(total, added, error)
+    return {"total": total, "added": added, "error": error, "busy": False}
+
+
+def run_youtube(limit=YOUTUBE_LIMIT):
+    """YouTube 抓取：Data API 搜索 F1 新视频 → AI 摘要（英文转中文）→ 入库。
+
+    依赖代理（YOUTUBE_PROXY）与 API Key，代理断时整轮报错由 health 计数。
+    与 B站抓取共用全局锁。
+    """
+    if not _run_lock.acquire(blocking=False):
+        return {"total": 0, "added": 0, "error": None, "busy": True}
+    try:
+        result = _run_youtube(limit)
+        health.report("youtube", not result.get("error"), result.get("error") or "")
+        return result
+    finally:
+        _run_lock.release()
+
+
+def _run_youtube(limit):
+    import youtube
+
+    summarize.load_config()
+    total = 0
+    added = 0
+    error = None
+    try:
+        posts = youtube.fetch_posts()
+        now = time.time()
+        for p in posts:
+            if total >= limit:
+                break
+            if not p["source_id"] or db.post_exists("youtube", p["source_id"]):
+                continue
+            if p["ts"] and now - p["ts"] > YOUTUBE_MAX_AGE_DAYS * 86400:
+                continue
+            total += 1
+            raw = (p["title"] + "\n" + p["description"]).strip()
+            summary = summarize.summarize_youtube(raw)
+            race_name = race.detect_race(p["title"], p["description"])
+            if db.add_post(
+                "youtube", p["source_id"], p["title"], p["author"],
+                p["url"], p["published_at"], "赛事资讯", raw, summary, race_name,
+            ):
+                added += 1
+            time.sleep(0.3)
+        db.log_run(total, added, error)
+    except Exception as e:
+        error = str(e)
+        db.log_run(total, added, error)
+    return {"total": total, "added": added, "error": error, "busy": False}
+
+
+def run_hupu(limit=HUPU_LIMIT, pages=HUPU_PAGES):
+    """虎扑 F1 区抓取：最新发布列表 → 详情正文 → AI 摘要 → 入库。
+
+    ECS 直连虎扑，无需代理。与 B站抓取共用全局锁。
+    """
+    if not _run_lock.acquire(blocking=False):
+        return {"total": 0, "added": 0, "error": None, "busy": True}
+    try:
+        result = _run_hupu(limit, pages)
+        health.report("hupu", not result.get("error"), result.get("error") or "")
+        return result
+    finally:
+        _run_lock.release()
+
+
+def _run_hupu(limit, pages):
+    import hupu
+
+    summarize.load_config()
+    total = 0
+    added = 0
+    error = None
+    try:
+        posts = hupu.fetch_posts(pages)
+        now = time.time()
+        for p in posts:
+            if total >= limit:
+                break
+            if not p["source_id"] or db.post_exists("hupu", p["source_id"]):
+                continue
+            if p["ts"] and now - p["ts"] > HUPU_MAX_AGE_DAYS * 86400:
+                continue
+            total += 1
+            content = hupu.get_content(p["source_id"])
+            raw = (p["title"] + "\n" + content).strip()
+            summary = summarize.summarize_hupu(raw)
+            race_name = race.detect_race(p["title"], content)
+            cat = _classify(p["title"], content)
+            if db.add_post(
+                "hupu", p["source_id"], p["title"], p["author"],
+                p["url"], p["published_at"], cat, raw, summary, race_name,
             ):
                 added += 1
             time.sleep(0.5)

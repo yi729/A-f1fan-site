@@ -50,6 +50,14 @@ def reddit_interval_hours():
     return float(os.environ.get("REDDIT_INTERVAL_HOURS", "3"))
 
 
+def hupu_interval_hours():
+    return float(os.environ.get("HUPU_INTERVAL_HOURS", "3"))
+
+
+def youtube_interval_hours():
+    return float(os.environ.get("YOUTUBE_INTERVAL_HOURS", "3"))
+
+
 @asynccontextmanager
 async def lifespan(_app):
     global _scheduler
@@ -115,6 +123,30 @@ async def lifespan(_app):
             max_instances=1,
             coalesce=True,
             next_run_time=datetime.now() + timedelta(minutes=20),
+        )
+    # 虎扑抓取：启动 25 分钟后先跑一轮，之后每 3 小时
+    # HUPU_INTERVAL_HOURS=0 时停用；ECS 直连无需代理
+    if hupu_interval_hours() > 0:
+        _scheduler.add_job(
+            pipeline.run_hupu,
+            "interval",
+            hours=hupu_interval_hours(),
+            id="auto-hupu",
+            max_instances=1,
+            coalesce=True,
+            next_run_time=datetime.now() + timedelta(minutes=25),
+        )
+    # YouTube 抓取：启动 30 分钟后先跑一轮，之后每 3 小时
+    # YOUTUBE_INTERVAL_HOURS=0 时停用；依赖代理与 API Key
+    if youtube_interval_hours() > 0:
+        _scheduler.add_job(
+            pipeline.run_youtube,
+            "interval",
+            hours=youtube_interval_hours(),
+            id="auto-youtube",
+            max_instances=1,
+            coalesce=True,
+            next_run_time=datetime.now() + timedelta(minutes=30),
         )
     _scheduler.start()
 
@@ -254,6 +286,32 @@ def api_scrape_reddit(
     if pipeline.is_running():
         return {"started": False, "busy": True}
     background_tasks.add_task(pipeline.run_reddit)
+    return {"started": True}
+
+
+@app.post("/api/scrape/hupu")
+def api_scrape_hupu(
+    background_tasks: BackgroundTasks,
+    token: str | None = None,
+    x_scrape_token: str | None = Header(default=None),
+):
+    _require_token(token, x_scrape_token)
+    if pipeline.is_running():
+        return {"started": False, "busy": True}
+    background_tasks.add_task(pipeline.run_hupu)
+    return {"started": True}
+
+
+@app.post("/api/scrape/youtube")
+def api_scrape_youtube(
+    background_tasks: BackgroundTasks,
+    token: str | None = None,
+    x_scrape_token: str | None = Header(default=None),
+):
+    _require_token(token, x_scrape_token)
+    if pipeline.is_running():
+        return {"started": False, "busy": True}
+    background_tasks.add_task(pipeline.run_youtube)
     return {"started": True}
 
 
@@ -607,6 +665,8 @@ def api_scheduler_status():
     up_job = _scheduler.get_job("auto-upcheck") if _scheduler is not None else None
     xhs_job = _scheduler.get_job("auto-xhs") if _scheduler is not None else None
     reddit_job = _scheduler.get_job("auto-reddit") if _scheduler is not None else None
+    hupu_job = _scheduler.get_job("auto-hupu") if _scheduler is not None else None
+    youtube_job = _scheduler.get_job("auto-youtube") if _scheduler is not None else None
     return {
         "running": bool(_scheduler is not None and _scheduler.running),
         "intervalHours": scrape_interval_hours(),
@@ -617,6 +677,10 @@ def api_scheduler_status():
         "xhsNextRun": str(xhs_job.next_run_time) if xhs_job is not None and xhs_job.next_run_time else None,
         "redditIntervalHours": reddit_interval_hours(),
         "redditNextRun": str(reddit_job.next_run_time) if reddit_job is not None and reddit_job.next_run_time else None,
+        "hupuIntervalHours": hupu_interval_hours(),
+        "hupuNextRun": str(hupu_job.next_run_time) if hupu_job is not None and hupu_job.next_run_time else None,
+        "youtubeIntervalHours": youtube_interval_hours(),
+        "youtubeNextRun": str(youtube_job.next_run_time) if youtube_job is not None and youtube_job.next_run_time else None,
         "xhsCookie": xhs.get_cookie_state(),
         "health": health.get(),
     }

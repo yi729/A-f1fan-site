@@ -9,6 +9,8 @@ _SERVICES = {
     "bilibili": "B站抓取",
     "xiaohongshu": "小红书抓取",
     "reddit": "Reddit 抓取",
+    "hupu": "虎扑抓取",
+    "youtube": "YouTube 抓取",
     "upcheck": "UP 检查",
 }
 

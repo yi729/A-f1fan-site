@@ -15,6 +15,8 @@ function escapeHtml(s) {
 function platformLabel(p) {
   if (p.platform === "xiaohongshu") return "小红书";
   if (p.platform === "reddit") return "Reddit";
+  if (p.platform === "hupu") return "虎扑";
+  if (p.platform === "youtube") return "YouTube";
   return "B站";
 }
 
@@ -579,6 +581,16 @@ document.getElementById("btn-scrape-reddit").addEventListener("click", () => {
     "Reddit 抓取已启动（约需 1~2 分钟），完成后列表会自动更新", loadPosts);
 });
 
+document.getElementById("btn-scrape-hupu").addEventListener("click", () => {
+  submitScrape("/api/scrape/hupu", document.getElementById("scrape-status"),
+    "虎扑抓取已启动（约需 1~2 分钟），完成后列表会自动更新", loadPosts);
+});
+
+document.getElementById("btn-scrape-youtube").addEventListener("click", () => {
+  submitScrape("/api/scrape/youtube", document.getElementById("scrape-status"),
+    "YouTube 抓取已启动（约需 1~2 分钟），完成后列表会自动更新", loadPosts);
+});
+
 function showSchedulerStatus() {
   api("/api/scheduler/status").then((s) => {
     const el = document.getElementById("scheduler-status");
@@ -604,7 +616,7 @@ function showSchedulerStatus() {
     if (healthEl) {
       const h = s.health || {};
       const bad = [];
-      for (const k of ["bilibili", "xiaohongshu", "reddit", "upcheck"]) {
+      for (const k of ["bilibili", "xiaohongshu", "reddit", "hupu", "youtube", "upcheck"]) {
         const it = h[k];
         if (it && it.fails >= 2) {
           bad.push({ label: it.label, fails: it.fails, detail: it.detail, lastFail: it.lastFail });
@@ -629,6 +641,12 @@ function showSchedulerStatus() {
     }
     if (s.redditIntervalHours > 0) {
       schedText += "· Reddit 每 " + s.redditIntervalHours + " 小时（下次 " + (s.redditNextRun || "—") + "）";
+    }
+    if (s.hupuIntervalHours > 0) {
+      schedText += "· 虎扑每 " + s.hupuIntervalHours + " 小时（下次 " + (s.hupuNextRun || "—") + "）";
+    }
+    if (s.youtubeIntervalHours > 0) {
+      schedText += "· YouTube 每 " + s.youtubeIntervalHours + " 小时（下次 " + (s.youtubeNextRun || "—") + "）";
     }
     el.textContent = schedText;
     const upsEl = document.getElementById("ups-scheduler-status");
