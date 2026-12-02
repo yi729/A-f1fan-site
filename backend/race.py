@@ -109,6 +109,7 @@ _EN_MAP = {
     "Saudi Arabian": "沙特阿拉伯站", "Jeddah": "沙特阿拉伯站", "Saudi": "沙特阿拉伯站",
     "United States": "美国站", "US": "美国站", "American": "美国站", "Austin": "美国站", "COTA": "美国站",
 }
+_EN_MAP_CI = {k.lower(): v for k, v in _EN_MAP.items()}
 _EN_ALT = "|".join(sorted(_EN_MAP, key=lambda x: -len(x)))
 # 「XX GP / XX Grand Prix」形式
 _EN_GP_RE = re.compile(rf"({_EN_ALT})\s*(?:GP|Grand\s*Prix)\b", re.IGNORECASE)
@@ -140,10 +141,10 @@ def detect_race(*texts):
         return _MAP[m.group(1)]
     m = _EN_GP_RE.search(text)
     if m:
-        return _EN_MAP[m.group(1)]
+        return _EN_MAP_CI[m.group(1).lower()]
     m = _EN_VENUE_RE.search(text)
     if m:
-        return _EN_MAP[m.group(1)]
+        return _EN_MAP_CI[m.group(1).lower()]
     return SEASON_WIDE
 
 
